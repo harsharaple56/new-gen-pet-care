@@ -6,12 +6,15 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { AppButton, Avatar, BottomTabBar, Screen } from '@/components';
 import { colors, fonts, fontSize, radius, shadow, spacing } from '@/constants/theme';
-import { currentUser, profileStats } from '@/data/mock';
+import { currentUser } from '@/data/mock';
 import { useTabNavigation } from '@/hooks/useTabNavigation';
+import { chatService } from '@/services/chatService';
+import { petService } from '@/services/petService';
+import { sellerService } from '@/services/sellerService';
 import { useAuthStore } from '@/store/authStore';
 import type { ScreenProps } from '@/navigation/types';
 
@@ -21,6 +24,27 @@ export function ProfileSettingsScreen({ navigation }: ScreenProps<'ProfileSettin
   const logout = useAuthStore((s) => s.logout);
   const [notifications, setNotifications] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
+  const [stats, setStats] = useState({ listings: 0, chats: 0, reviews: 0 });
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    void Promise.all([
+      petService.myListings().catch(() => []),
+      chatService.list().catch(() => []),
+      sellerService.getTrustProfile(user.id).catch(() => null),
+    ]).then(([listings, chats, profile]) => {
+      if (!active) return;
+      setStats({
+        listings: listings.length,
+        chats: chats.length,
+        reviews: profile?.reviews.length ?? 0,
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   const displayName = user?.fullName ?? currentUser.fullName;
   const displayBio = user?.bio ?? currentUser.bio;
@@ -47,15 +71,15 @@ export function ProfileSettingsScreen({ navigation }: ScreenProps<'ProfileSettin
 
         <View style={[styles.statsCard, shadow.soft]}>
           <View style={styles.stat}>
-            <Text style={styles.statValue}>{String(profileStats.listings).padStart(2, '0')}</Text>
+            <Text style={styles.statValue}>{String(stats.listings).padStart(2, '0')}</Text>
             <Text style={styles.statLabel}>LISTINGS</Text>
           </View>
           <View style={styles.stat}>
-            <Text style={styles.statValue}>{profileStats.chats}</Text>
+            <Text style={styles.statValue}>{stats.chats}</Text>
             <Text style={styles.statLabel}>CHATS</Text>
           </View>
           <View style={styles.stat}>
-            <Text style={styles.statValue}>{profileStats.reviews}</Text>
+            <Text style={styles.statValue}>{stats.reviews}</Text>
             <Text style={styles.statLabel}>REVIEWS</Text>
           </View>
         </View>
