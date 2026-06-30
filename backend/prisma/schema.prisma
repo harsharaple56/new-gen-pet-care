@@ -1,0 +1,357 @@
+// Pet Premium Care — Prisma schema (PostgreSQL)
+// Run: npx prisma migrate dev --name init  &&  npm run seed
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum UserRole {
+  USER
+  SHOP_OWNER
+  ADMIN
+}
+
+enum PetGender {
+  MALE
+  FEMALE
+  UNKNOWN
+}
+
+enum PetStatus {
+  ACTIVE
+  SOLD
+  INACTIVE
+  PENDING_REVIEW
+  REJECTED
+}
+
+enum ShopStatus {
+  ACTIVE
+  INACTIVE
+  PENDING_REVIEW
+  REJECTED
+}
+
+enum FavoriteType {
+  PET
+  SHOP
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  RESOLVED
+}
+
+// ───────────────────────────── Models ─────────────────────────────
+
+model User {
+  id              String   @id @default(cuid())
+  fullName        String
+  email           String   @unique
+  phone           String?  @unique
+  passwordHash    String
+  avatarUrl       String?
+  role            UserRole @default(USER)
+  isActive        Boolean  @default(true)
+  isPhoneVerified Boolean  @default(false)
+  isEmailVerified Boolean  @default(false)
+  latitude        Float?
+  longitude       Float?
+  city            String?
+  state           String?
+  bio             String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  pets             Pet[]
+  shops            Shop[]
+  favorites        Favorite[]
+  otpVerifications OtpVerification[]
+  sentChats        Chat[]              @relation("ChatSender")
+  receivedChats    Chat[]              @relation("ChatReceiver")
+  messages         Message[]
+  reviews          Review[]
+  trustProfile     SellerTrustProfile?
+  reportsMade      Report[]            @relation("ReportAuthor")
+  reportsAgainst   Report[]            @relation("ReportTarget")
+  notifications    Notification[]
+
+  @@index([city])
+  @@index([role])
+}
+
+model OtpVerification {
+  id        String   @id @default(cuid())
+  userId    String?
+  phone     String
+  otpCode   String
+  expiresAt DateTime
+  isUsed    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([phone])
+  @@index([userId])
+}
+
+model Pet {
+  id           String    @id @default(cuid())
+  ownerId      String
+  name         String
+  type         String
+  breed        String?
+  age          String?
+  gender       PetGender @default(UNKNOWN)
+  price        Float     @default(0)
+  description  String?
+  healthStatus String?
+  vaccinated   Boolean   @default(false)
+  latitude     Float?
+  longitude    Float?
+  city         String?
+  state        String?
+  status       PetStatus @default(ACTIVE)
+  views        Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  images    PetImage[]
+  favorites Favorite[]
+  chats     Chat[]
+  reviews   Review[]
+  reports   Report[]
+
+  @@index([ownerId])
+  @@index([type])
+  @@index([status])
+  @@index([city])
+  @@index([price])
+}
+
+model PetImage {
+  id        String   @id @default(cuid())
+  petId     String
+  imageUrl  String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  pet Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@index([petId])
+}
+
+model Shop {
+  id           String     @id @default(cuid())
+  ownerId      String
+  shopName     String
+  description  String?
+  phone        String?
+  email        String?
+  address      String?
+  city         String?
+  state        String?
+  latitude     Float?
+  longitude    Float?
+  openingTime  String?
+  closingTime  String?
+  rating       Float      @default(0)
+  totalReviews Int        @default(0)
+  isVerified   Boolean    @default(false)
+  status       ShopStatus @default(PENDING_REVIEW)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  owner     User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  images    ShopImage[]
+  services  ShopService[]
+  favorites Favorite[]
+  chats     Chat[]
+  reviews   Review[]
+  reports   Report[]
+
+  @@index([ownerId])
+  @@index([city])
+  @@index([isVerified])
+  @@index([status])
+}
+
+model ShopImage {
+  id        String   @id @default(cuid())
+  shopId    String
+  imageUrl  String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId])
+}
+
+model ShopService {
+  id          String   @id @default(cuid())
+  shopId      String
+  serviceName String
+  price       Float    @default(0)
+  description String?
+  createdAt   DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId])
+}
+
+model Favorite {
+  id        String       @id @default(cuid())
+  userId    String
+  petId     String?
+  shopId    String?
+  type      FavoriteType
+  createdAt DateTime     @default(now())
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pet  Pet?  @relation(fields: [petId], references: [id], onDelete: Cascade)
+  shop Shop? @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, petId])
+  @@unique([userId, shopId])
+  @@index([userId])
+}
+
+model Chat {
+  id          String   @id @default(cuid())
+  senderId    String
+  receiverId  String
+  petId       String?
+  shopId      String?
+  lastMessage String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  sender   User      @relation("ChatSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User      @relation("ChatReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  pet      Pet?      @relation(fields: [petId], references: [id], onDelete: SetNull)
+  shop     Shop?     @relation(fields: [shopId], references: [id], onDelete: SetNull)
+  messages Message[]
+
+  @@index([senderId])
+  @@index([receiverId])
+}
+
+model Message {
+  id          String      @id @default(cuid())
+  chatId      String
+  senderId    String
+  message     String?
+  imageUrl    String?
+  messageType MessageType @default(TEXT)
+  isRead      Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+
+  chat   Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  sender User @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([chatId])
+  @@index([senderId])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  shopId    String?
+  petId     String?
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shop Shop? @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  pet  Pet?  @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@index([shopId])
+  @@index([petId])
+}
+
+model SellerTrustProfile {
+  id                 String             @id @default(cuid())
+  userId             String             @unique
+  verificationStatus VerificationStatus @default(UNVERIFIED)
+  identityVerified   Boolean            @default(false)
+  phoneVerified      Boolean            @default(false)
+  emailVerified      Boolean            @default(false)
+  totalListings      Int                @default(0)
+  successfulDeals    Int                @default(0)
+  trustScore         Float              @default(0)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Report {
+  id            String       @id @default(cuid())
+  reportedById  String
+  targetUserId  String?
+  petId         String?
+  shopId        String?
+  reason        String
+  description   String?
+  status        ReportStatus @default(OPEN)
+  adminNote     String?
+  createdAt     DateTime     @default(now())
+
+  reportedBy User  @relation("ReportAuthor", fields: [reportedById], references: [id], onDelete: Cascade)
+  targetUser User? @relation("ReportTarget", fields: [targetUserId], references: [id], onDelete: SetNull)
+  pet        Pet?  @relation(fields: [petId], references: [id], onDelete: SetNull)
+  shop       Shop? @relation(fields: [shopId], references: [id], onDelete: SetNull)
+
+  @@index([reportedById])
+  @@index([status])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  body      String?
+  type      String   @default("GENERAL")
+  isRead    Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isRead])
+}
+
+model AppSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  type      String   @default("string")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([key])
+}
